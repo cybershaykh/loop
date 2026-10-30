@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# env / secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# test / coverage
+coverage/
+
+# logs
+*.log
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# generated artifacts
+tmp/
+artifacts/
