@@ -5,4 +5,6 @@ export * from './decision.js';
 export * from './ledger.js';
 export * from './tools.js';
 export * from './shipment.js';
+export * from './policy-config.js';
+export * from './demo-scenarios.js';
 export * from './config.js';

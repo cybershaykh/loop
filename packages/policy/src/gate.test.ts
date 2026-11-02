@@ -51,6 +51,44 @@ describe('gate — blocking conditions', () => {
     expect(gate(f({ daysPastEta: null }), c(), ON).reason).toBe('FACT_UNESTABLISHED');
   });
 
+  // `addressMatch` is null for every case where there is no delivery to match.
+  // Requiring it unconditionally would make the CONCEDE row of the matrix
+  // unreachable and turn a legitimate `null` into a refusal to act.
+  it('does not demand an address match when there was no delivery to match', () => {
+    const lost: GateFacts = {
+      deliveryStatus: 'LOST',
+      addressMatch: null,
+      daysPastEta: 9,
+      ledgerValid: true,
+    };
+    const result = gate(lost, c({ proposedVerdict: 'CONCEDE' }), ON);
+    expect(result.reason).toBe('ALLOWED');
+    expect(result.verdict).toBe('CONCEDE');
+    expect(result.execute).toBe(true);
+  });
+
+  it('still requires a known days-past-ETA when there was no delivery', () => {
+    const lost: GateFacts = {
+      deliveryStatus: 'LOST',
+      addressMatch: null,
+      daysPastEta: null,
+      ledgerValid: true,
+    };
+    expect(gate(lost, c({ proposedVerdict: 'CONCEDE' }), ON).reason).toBe('FACT_UNESTABLISHED');
+  });
+
+  it('still requires an address match for a delivered order', () => {
+    const delivered: GateFacts = {
+      deliveryStatus: 'DELIVERED',
+      addressMatch: null,
+      daysPastEta: -1,
+      ledgerValid: true,
+    };
+    const result = gate(delivered, c({ proposedVerdict: 'CONTEST' }), ON);
+    expect(result.reason).toBe('FACT_UNESTABLISHED');
+    expect(result.execute).toBe(false);
+  });
+
   it('blocks above the monetary cap', () => {
     const result = gate(f(), c({ amountCents: 25_001 }), ON);
     expect(result.reason).toBe('AMOUNT_OVER_CAP');

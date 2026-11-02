@@ -67,10 +67,23 @@ export function gate(
 
   // 4. Facts must be established. `null` means unknown, and unknown is never a
   //    licence to act.
-  if (facts.addressMatch === null || facts.daysPastEta === null) {
+  //
+  //    Which facts count as required depends on what the facts already say.
+  //    `addressMatch` only carries meaning once there is a delivery to match:
+  //    for LOST, IN_TRANSIT and UNKNOWN it is null by construction, not because
+  //    something is missing. Demanding it unconditionally would block the rows
+  //    of the matrix that no other check already rules out — it would make
+  //    CONCEDE for a lost parcel unreachable, and the matrix permission for it
+  //    dead code. So the check is scoped to what the verdict actually needs:
+  //    a verdict that asserts something about a delivery requires the address
+  //    match, and every verdict requires a known days-past-ETA.
+  const needsAddressMatch = facts.deliveryStatus === 'DELIVERED';
+  if (facts.daysPastEta === null || (needsAddressMatch && facts.addressMatch === null)) {
     return block({
       reason: 'FACT_UNESTABLISHED',
-      explanation: 'Delivery address match or days-past-ETA could not be established.',
+      explanation: needsAddressMatch
+        ? 'Delivery address match or days-past-ETA could not be established.'
+        : 'Days-past-ETA could not be established.',
     });
   }
 

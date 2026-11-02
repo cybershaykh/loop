@@ -1,0 +1,29 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "types": [
+      "node"
+    ],
+    "baseUrl": "..",
+    "paths": {
+      "@loop/shared": [
+        "./packages/shared/src/index.ts"
+      ],
+      "@loop/ledger": [
+        "./packages/ledger/src/index.ts"
+      ],
+      "@loop/policy": [
+        "./packages/policy/src/index.ts"
+      ],
+      "@loop/domain": [
+        "./packages/domain/src/index.ts"
+      ]
+    },
+    "declarationMap": false
+  },
+  "include": [
+    "**/*.ts"
+  ]
+}

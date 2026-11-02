@@ -8,6 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@loop/domain':
+        specifier: workspace:*
+        version: link:packages/domain
+      '@loop/ledger':
+        specifier: workspace:*
+        version: link:packages/ledger
+      '@loop/policy':
+        specifier: workspace:*
+        version: link:packages/policy
+      '@loop/shared':
+        specifier: workspace:*
+        version: link:packages/shared
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.5
@@ -17,6 +29,25 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.5)
+
+  packages/domain:
+    dependencies:
+      '@loop/ledger':
+        specifier: workspace:*
+        version: link:../ledger
+      '@loop/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@loop/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
