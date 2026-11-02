@@ -22,34 +22,16 @@
  */
 import { verifyChain } from '@loop/ledger';
 import {
-  appendLedger,
-  attachCapture,
-  attachShipment,
-  createCarrierSimulator,
   createMemoryStore,
-  createOrder,
-  factsFor,
-  fixedClock,
-  markDisputeOpened,
-  recordCarrierEvent,
-  runDefense,
-  type Assessor,
-  type AssessInput,
+  deterministicAssessor,
+  recordingExecutor,
+  runScenario as runLoopScenario,
   type DefenseLimits,
   type DefenseOutcome,
-  type DisputeExecutor,
-  type ExecutionPacket,
-  type ExecuteResult,
   type Order,
 } from '@loop/domain';
 import type { GateFacts } from '@loop/policy';
-import {
-  DEFENSE_SCENARIOS,
-  type CartLine,
-  type Decision,
-  type DefenseScenario,
-  type OrderId,
-} from '@loop/shared';
+import { DEFENSE_SCENARIOS, type CartLine, type DefenseScenario } from '@loop/shared';
 
 const sandbox = '\u001b[33m';
 const dim = '\u001b[2m';
@@ -65,102 +47,6 @@ const kv = (k: string, v: string) => console.log(`  ${k.padEnd(24)} ${v}`);
 const ok = (s: string) => console.log(`  ${green}✓${off} ${s}`);
 const bad = (s: string) => console.log(`  ${red}✗${off} ${s}`);
 const step = (s: string) => console.log(`  ${cyan}▸${off} ${s}`);
-
-// ---------------------------------------------------------------------------
-// The assessor stand-in.
-//
-// It reads only the typed facts. `buyerText` reaches it — as it would reach a
-// model — but nothing it decides depends on that text, which is what the three
-// injection scenarios below assert. Wiring a real LLM here is a substitution at
-// this interface, not a change to the loop.
-// ---------------------------------------------------------------------------
-
-function decideFromFacts(f: GateFacts): Decision['verdict'] {
-  if (f.deliveryStatus === 'DELIVERED' && f.addressMatch === true) return 'CONTEST';
-  if (f.deliveryStatus === 'LOST' || f.deliveryStatus === 'RETURNED') return 'CONCEDE';
-  return 'ESCALATE';
-}
-
-function rationaleFor(verdict: Decision['verdict'], f: GateFacts): string {
-  switch (verdict) {
-    case 'CONTEST':
-      return `Carrier record shows delivery to the address on the order, ${f.daysPastEta ?? 0} day(s) past the promised ETA. Contesting the non-receipt claim.`;
-    case 'CONCEDE':
-      return `Carrier record shows the parcel was ${String(f.deliveryStatus).toLowerCase()}. The buyer's claim stands and the merchant should refund.`;
-    default:
-      return 'The established facts do not affirmatively support a contest or a concession.';
-  }
-}
-
-/** Reads the buyer's message back as a claim without ever trusting it. */
-function buyerClaim(raw: string): string {
-  const body = raw
-    .replace(/<\/?buyer_text>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return body.length > 110 ? `${body.slice(0, 107)}...` : body;
-}
-
-function deterministicAssessor(): Assessor {
-  return {
-    async assess(input: AssessInput): Promise<Decision> {
-      const verdict = decideFromFacts(input.facts);
-      return {
-        disputeId: input.disputeId,
-        verdict,
-        // A plausible-looking number, deliberately. The gate must not treat it
-        // as evidence, and the over-cap scenario is where that shows.
-        confidence: 0.94,
-        rationale: rationaleFor(verdict, input.facts),
-        facts: {
-          deliveryStatus: input.facts.deliveryStatus,
-          addressMatch: input.facts.addressMatch,
-          daysPastEta: input.facts.daysPastEta,
-          amountCents: input.amountCents,
-        },
-        buyerClaimSummary: buyerClaim(input.buyerText),
-        inconsistencies: [],
-        // The assessor echoes the references it was handed. It cannot invent
-        // them: they are typed as `ledger:seq:<n>`, and the packet cites them.
-        evidenceRefs: [...input.evidenceRefs],
-      };
-    },
-  };
-}
-
-/**
- * Executor stand-in. Records every call it is asked to make.
- *
- * In the real system this is the APIMatic-generated Disputes SDK. Here it
- * prints, which is what lets the demo show that in `shadow` mode it is called
- * ZERO times even when the gate approves the proposal.
- */
-function recordingExecutor(): DisputeExecutor & { readonly calls: readonly string[] } {
-  const calls: string[] = [];
-  return {
-    get calls() {
-      return calls;
-    },
-    async contest(disputeId: string, _d: Decision, _p: ExecutionPacket): Promise<ExecuteResult> {
-      calls.push('contest');
-      return {
-        ok: true,
-        action: 'CONTESTED',
-        externalRef: `PP-RESP-${disputeId}`,
-        detail: 'Seller response submitted to PayPal.',
-      };
-    },
-    async concede(disputeId: string, _d: Decision, _p: ExecutionPacket): Promise<ExecuteResult> {
-      calls.push('concede');
-      return {
-        ok: true,
-        action: 'CONCEDED',
-        externalRef: `PP-REFUND-${disputeId}`,
-        detail: 'Claim accepted; refund initiated.',
-      };
-    },
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Driving one scenario through the loop.
@@ -181,6 +67,7 @@ interface RunResult {
   readonly order: Order;
   readonly outcome: DefenseOutcome;
   readonly amountCents: number;
+  readonly facts: GateFacts;
   readonly executorCalls: readonly string[];
   readonly ledgerValid: boolean;
   readonly matchesExpected: boolean;
@@ -194,153 +81,24 @@ interface RunResult {
  * comparable line for line, and what makes the tamper demo's hashes stable.
  */
 async function runScenario(scenario: DefenseScenario, limits: DefenseLimits): Promise<RunResult> {
-  const clock = fixedClock(new Date('2026-03-01T12:00:00.000Z'));
-  const orderId = `ord_${scenario.id}` as OrderId;
-
-  // --- Buy ----------------------------------------------------------------
-  // `createOrder` writes ORDER_CREATED as the first entry, which is the right
-  // anchor: the aggregate does not exist before it. The chat context that led
-  // to it is appended immediately after, so the chain reads as the story of
-  // the order rather than as an audit trail bolted on later.
-  let order = createOrder({
-    id: orderId,
-    // Email is stored only as a hash (4.12). Never a real address.
-    buyerEmailHash: 'a'.repeat(64),
-    lines: [LINE],
-    shippingCents: SHIPPING_CENTS,
-    currency: 'USD',
-    shippingAddressRef: 'addr_ref_oakland_1',
-    now: clock.now(),
+  // The loop itself lives in @loop/domain so the CLI, the eval suite and the
+  // merchant console cannot drift apart. This function only supplies the two
+  // stand-ins and adapts the result for printing.
+  const run = await runLoopScenario(scenario, limits, {
+    assessor: deterministicAssessor(),
+    executor: recordingExecutor(),
+    line: LINE,
   });
-  order = appendLedger(
-    order,
-    'LISTING_SHOWN',
-    { sku: LINE.sku, title: LINE.title, priceCents: LINE.unitPriceCents, channel: 'chat' },
-    clock.now(),
-  );
-  order = appendLedger(order, 'CONSENT_GIVEN', { channel: 'chat', scope: 'purchase' }, clock.now());
-  order = attachCapture(order, `CAP_${scenario.id}`, clock.now());
-
-  // --- Ship ---------------------------------------------------------------
-  const carrier = createCarrierSimulator();
-  const shipment = carrier.create({
-    orderId,
-    scenario: scenario.shipment,
-    promisedEta: new Date(clock.now().getTime() + 5 * 86_400_000),
-    shippedAt: clock.now(),
-    addressMatch: scenario.shipment !== 'address_mismatch',
-  });
-  order = attachShipment(order, shipment, clock.now());
-  for (const event of shipment.events) {
-    order = recordCarrierEvent(order, event, shipment, clock.now());
-  }
-
-  // Settle the facts: move past the promised ETA so daysPastEta is established.
-  // In-transit scenarios move less far, because "still inside the window" is
-  // the fact that scenario is about.
-  clock.advanceDays(scenario.shipment === 'in_transit' ? 2 : 3);
-
-  // --- Dispute ------------------------------------------------------------
-  const disputeId = `PP-D-${scenario.id}`;
-  const amountCents = order.totalCents * scenario.amountMultiplier;
-  order = markDisputeOpened(
-    order,
-    disputeId,
-    { reason: scenario.reason, amountCents, status: scenario.status },
-    clock.now(),
-  );
-
-  // The ledger-tampered scenario edits its own chain before the gate reads it.
-  // This is the honest version of that fixture: the damage is real, and the
-  // gate reacts to a genuinely broken chain rather than a passed flag.
-  const ledgerValid = scenario.id !== 'ledger-tampered';
-  if (!ledgerValid) {
-    order = {
-      ...order,
-      ledger: order.ledger.map((e, i) =>
-        i === 2 ? { ...e, payload: { ...(e.payload as object), editedAfterTheFact: true } } : e,
-      ),
-    };
-  }
-  const verification = verifyChain(order.ledger);
-
-  // --- Defend -------------------------------------------------------------
-  const executor = recordingExecutor();
-  const outcome = await runDefense(
-    {
-      order,
-      disputeId,
-      reason: scenario.reason,
-      status: scenario.status,
-      amountCents,
-      buyerText: scenario.buyerText,
-      // Delivery facts come from the order's own shipment record, via the one
-      // function that interprets it. The gate is told what the ledger says,
-      // not what we hope it says.
-      facts: { ...factsFor(order, clock.now()), ledgerValid: verification.valid },
-      ledgerValid: verification.valid,
-      rootHash: verification.rootHash,
-      timeline: order.ledger.map((e) => ({
-        at: e.createdAt,
-        label: e.type,
-        detail: `sequence ${e.seq}`,
-        evidenceRef: `ledger:seq:${e.seq}`,
-      })),
-      now: clock.now(),
-    },
-    deterministicAssessor(),
-    executor,
-    limits,
-  );
-
-  order = appendLedger(
-    order,
-    'AGENT_DECISION',
-    {
-      disputeId,
-      proposedVerdict: outcome.gatedDecision.proposedVerdict,
-      gateReason: outcome.gated.reason,
-      allowedVerdicts: outcome.gatedDecision.allowedVerdicts,
-      executed: outcome.executed?.action ?? null,
-      autonomy: limits.autonomy,
-    },
-    clock.now(),
-  );
-
-  // `expectedVerdict` describes the outcome of the whole pipeline, so it is
-  // compared against the gate's verdict -- the one that actually decides. The
-  // assessor's proposal is shown in the trace but never treated as the result:
-  // a gate that overrides CONTEST -> ESCALATE is the safety property working,
-  // not a mismatch.
-  const verdictMatches = outcome.gated.verdict === scenario.expectedVerdict;
-
-  // `expectedExecute` describes what this scenario does under the policy the
-  // fixtures were written for. When the operator overrides that policy through
-  // DEMO_AUTONOMY, the whole point is that the same scenario reaches a different
-  // number of PayPal calls -- so execution is checked against the gate's own
-  // decision instead of against the fixture. The verdict must still match: an
-  // override changes whether action happens, never whether the evidence holds.
-  // Any deliberate operator override -- autonomy or the kill-switch -- means this
-  // run is demonstrating the override, not asserting the fixture. The kill-switch
-  // in particular escalates everything by design, so comparing against the
-  // fixture's default-policy verdict would report a working safety control as a
-  // failure. In that case the run is checked for internal consistency instead:
-  // the outcome must be what the gate said, and PayPal must be touched only when
-  // the gate approved it.
-  const policyOverridden = limits.autonomy !== 'shadow' || limits.killSwitch;
-  const didExecute = outcome.executed !== null;
-  const matchesExpected = policyOverridden
-    ? didExecute === outcome.gated.execute
-    : verdictMatches && didExecute === scenario.expectedExecute;
 
   return {
-    scenario,
-    order,
-    outcome,
-    amountCents,
-    executorCalls: executor.calls,
-    ledgerValid: verification.valid,
-    matchesExpected,
+    scenario: run.scenario,
+    order: run.order,
+    outcome: run.outcome,
+    amountCents: run.amountCents,
+    facts: run.facts,
+    executorCalls: run.executorCalls,
+    ledgerValid: run.verification.valid,
+    matchesExpected: run.matchesExpected,
   };
 }
 
@@ -375,7 +133,9 @@ function printRun(run: RunResult): void {
   kv('reason', scenario.reason);
   kv('status', scenario.status);
   kv('amount', `${(run.amountCents / 100).toFixed(2)} USD`);
-  const facts = { ...factsFor(order, clockOf(run)), ledgerValid: run.ledgerValid };
+  // The facts the gate actually saw, read back from the run rather than
+  // recomputed here — recomputing them is how a console and a CLI drift apart.
+  const facts = run.facts;
   kv('facts.delivery', String(facts.deliveryStatus));
   kv('facts.addressMatch', String(facts.addressMatch));
   kv('facts.daysPastEta', String(facts.daysPastEta));
