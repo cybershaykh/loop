@@ -24,6 +24,7 @@ import { verifyChain } from '@loop/ledger';
 import {
   createMemoryStore,
   deterministicAssessor,
+  limitsFromEnv,
   recordingExecutor,
   runScenario as runLoopScenario,
   type DefenseLimits,
@@ -231,16 +232,14 @@ function printTamper(order: Order): void {
  * produce a different number of PayPal calls without editing code — which is
  * the clearest possible statement that the gate is what decides, not the model.
  */
-function limitsFromEnv(): DefenseLimits {
-  const autonomy = (process.env.DEMO_AUTONOMY ?? 'shadow') as DefenseLimits['autonomy'];
-  const autoCapCents = Number(process.env.DEMO_AUTO_CAP_CENTS ?? 25_000);
-  const minConfidence = Number(process.env.DEMO_MIN_CONFIDENCE ?? 0.85);
-  const killSwitch = process.env.DEMO_KILL_SWITCH === '1';
-  return { autonomy, autoCapCents, minConfidence, killSwitch };
+function limitsForThisRun(): DefenseLimits {
+  const { limits, refusedOverride } = limitsFromEnv(process.env);
+  if (refusedOverride !== null) bad(`ignored policy override: ${refusedOverride}`);
+  return limits;
 }
 
 async function main(): Promise<void> {
-  const limits = limitsFromEnv();
+  const limits = limitsForThisRun();
   const all = process.argv.includes('--all');
 
   console.log(`\n${bold}Loop${off} — a commerce agent that sells on the way in and defends on the way out.`);
