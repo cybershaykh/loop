@@ -2,7 +2,7 @@
   "name": "loop",
   "version": "0.1.0",
   "private": true,
-  "description": "Loop \u2014 a commerce agent that sells on the way in and defends on the way out.",
+  "description": "Loop — a commerce agent that sells on the way in and defends on the way out.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -31,5 +31,8 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.9"
   }
 }

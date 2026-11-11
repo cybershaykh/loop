@@ -56,6 +56,44 @@ export function statusLabel(status: string): string {
   return status.replaceAll('_', ' ').toLowerCase();
 }
 
+export function verdictIcon(verdict: Verdict): string {
+  switch (verdict) {
+    case 'CONTEST':
+      return '🛡️';
+    case 'CONCEDE':
+      return '🤝';
+    case 'ESCALATE':
+      return '⚠️';
+  }
+}
+
+export function verdictActionLabel(verdict: Verdict): string {
+  switch (verdict) {
+    case 'CONTEST':
+      return 'Contest with Proof';
+    case 'CONCEDE':
+      return 'Concede & Refund';
+    case 'ESCALATE':
+      return 'Escalate to Human';
+  }
+}
+
+export function ledgerEventIcon(type: string): string {
+  const upper = type.toUpperCase();
+  if (upper.includes('ORDER')) return '🛒';
+  if (upper.includes('LISTING')) return '🏷️';
+  if (upper.includes('CONSENT')) return '✍️';
+  if (upper.includes('CAPTURE') || upper.includes('PAYPAL')) return '💳';
+  if (upper.includes('SHIPPED')) return '📦';
+  if (upper.includes('CARRIER')) return '🚚';
+  if (upper.includes('DELIVERED')) return '🏡';
+  if (upper.includes('DISPUTE')) return '⚠️';
+  if (upper.includes('DECISION') || upper.includes('AGENT')) return '🤖';
+  if (upper.includes('EVIDENCE')) return '📄';
+  if (upper.includes('HUMAN')) return '👤';
+  return '📝';
+}
+
 export function shortHash(hash: string): string {
   return hash.length <= 18 ? hash : `${hash.slice(0, 12)}…${hash.slice(-6)}`;
 }

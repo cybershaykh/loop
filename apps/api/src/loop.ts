@@ -25,6 +25,7 @@ import {
   type LedgerVerification,
 } from '@loop/shared';
 import { verifyChain } from '@loop/ledger';
+import { getOrder } from './commerce.js';
 
 /** The lamp the demo sells. The cart is a constant because checkout is not the subject. */
 export const DEMO_LINE: CartLine = {
@@ -214,7 +215,18 @@ export function getScenario(id: string): ScenarioDetail | null {
 
 export function ledgerFor(id: string): readonly LedgerRow[] | null {
   const run = runs.find((r) => r.scenario.id === id);
-  return run === undefined ? null : ledgerRows(run);
+  if (run !== undefined) return ledgerRows(run);
+  const live = getOrder(id);
+  if (live) {
+    return live.ledger.map((e) => ({
+      seq: e.seq,
+      type: e.type,
+      createdAt: e.createdAt,
+      hash: e.hash,
+      prevHash: e.prevHash,
+    }));
+  }
+  return null;
 }
 
 /**
@@ -226,25 +238,21 @@ export function ledgerFor(id: string): readonly LedgerRow[] | null {
  */
 export function verifyOrder(id: string): LedgerVerification | null {
   const run = runs.find((r) => r.scenario.id === id);
-  if (run === undefined) return null;
-  return verifyChain(run.order.ledger);
+  if (run !== undefined) return verifyChain(run.order.ledger);
+  const live = getOrder(id);
+  if (live) return verifyChain(live.ledger);
+  return null;
 }
 
-/**
- * The tamper demonstration, kept as a real endpoint rather than a slide.
- *
- * It edits a copy of the ledger, not the ledger itself, so calling it does not
- * corrupt the store and the check can be run repeatedly. `before` is included
- * so the response shows the chain was valid until the edit happened.
- */
 export function tamperOrder(
   id: string,
   seq: number,
 ): { before: LedgerVerification; after: LedgerVerification; editedSeq: number } | null {
   const run = runs.find((r) => r.scenario.id === id);
-  if (run === undefined) return null;
-  const before = verifyChain(run.order.ledger);
-  const edited = run.order.ledger.map((e) =>
+  const ledger = run !== undefined ? run.order.ledger : getOrder(id)?.ledger;
+  if (!ledger) return null;
+  const before = verifyChain(ledger);
+  const edited = ledger.map((e) =>
     e.seq === seq ? { ...e, payload: { ...asRecord(e.payload), tampered: true } } : e,
   );
   return { before, after: verifyChain(edited), editedSeq: seq };
@@ -327,6 +335,54 @@ function detailFor(run: ScenarioRun): ScenarioDetail {
 export function resetState(): void {
   runs = [];
   operatorLog.length = 0;
+  seenWebhookEventIds.clear();
+}
+
+const seenWebhookEventIds = new Set<string>();
+
+/** Idempotency for POST /webhooks/paypal: true if this event id was already seen. */
+export function seenWebhookEvent(eventId: string): boolean {
+  if (seenWebhookEventIds.has(eventId)) return true;
+  seenWebhookEventIds.add(eventId);
+  return false;
+}
+
+export async function defendLiveOrder(
+  order: import('@loop/domain').Order,
+  opts?: {
+    readonly buyerText?: string;
+    readonly shipmentScenario?: import('@loop/shared').ShipmentScenario;
+  },
+): Promise<ScenarioDetail> {
+  const buyerText = opts?.buyerText ?? 'I ordered this item but it never arrived. I request an immediate refund.';
+  const scenario: DefenseScenario = {
+    id: order.id,
+    title: 'Live Order: ' + order.lines.map((l) => l.title).join(', '),
+    shipment: opts?.shipmentScenario ?? (order.shipment?.scenario ?? 'delivered'),
+    reason: 'ITEM_NOT_RECEIVED',
+    status: 'WAITING_FOR_SELLER_RESPONSE',
+    amountMultiplier: 1,
+    buyerText,
+    injection: false,
+    expectedVerdict: 'CONTEST',
+    expectedExecute: false,
+    demonstrates: 'Real-time storefront checkout defended with hash-chained ledger and carrier proof',
+  };
+
+  const line = order.lines[0] ?? DEMO_LINE;
+  const run = await runLoopScenario(scenario, limits, {
+    assessor: deterministicAssessor(),
+    executor: recordingExecutor(),
+    line,
+  });
+
+  runs = [run, ...runs.filter((r) => r.scenario.id !== order.id)];
+  operatorLog.push({
+    at: new Date().toISOString(),
+    note: 'Live dispute received from Storefront: order ' + order.id + ' → defended with ' + run.outcomeVerdict,
+  });
+
+  return detailFor(run);
 }
 
 export function scenarioCatalog(): readonly { id: string; title: string; injection: boolean }[] {

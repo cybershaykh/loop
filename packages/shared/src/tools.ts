@@ -107,3 +107,32 @@ export const OrderStatusOutput = z.object({
   trackingUrl: z.string().nullable(),
 });
 export type OrderStatusOutput = z.infer<typeof OrderStatusOutput>;
+
+export const CheckoutConfirmInput = z.object({
+  sessionId: z.string(),
+  paymentToken: z.string(),
+  buyerEmail: z.string().email(),
+  shippingAddress: z.object({
+    recipientName: z.string(),
+    street: z.string(),
+    city: z.string(),
+    state: z.string(),
+    postalCode: z.string(),
+    country: z.string(),
+  }),
+  displaySnapshot: z.unknown().optional(),
+});
+export type CheckoutConfirmInput = z.infer<typeof CheckoutConfirmInput>;
+
+export const CheckoutConfirmOutput = z.object({
+  orderId: z.string(),
+  status: z.literal('PAID'),
+  totalCents: Cents,
+  currency: Currency,
+  captureId: z.string(),
+  trackingNumber: z.string(),
+  trackingUrl: z.string(),
+  estimatedDelivery: z.string(),
+  ledgerEntriesCount: z.number().int().nonnegative(),
+});
+export type CheckoutConfirmOutput = z.infer<typeof CheckoutConfirmOutput>;

@@ -7,6 +7,9 @@
  * the browser shows up here instead.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+// Sandbox is compulsory by default; API route tests opt into simulated PayPal.
+process.env['PAYPAL_MOCK'] = 'true';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './server.js';
 
@@ -31,7 +34,9 @@ describe('health and policy', () => {
   it('answers health without running anything', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true });
+    const body = res.json() as { ok: boolean; paypal: string };
+    expect(body.ok).toBe(true);
+    expect(body.paypal).toBe('mock');
   });
 
   it('reports the effective limits, which default to shadow autonomy', async () => {
@@ -189,5 +194,117 @@ describe('the ledger and its verification', () => {
   it('404s the ledger of an unknown order', async () => {
     const res = await app.inject({ method: 'GET', url: '/ledger/nope/verify' });
     expect(res.statusCode).toBe(404);
+  });
+
+  describe('commerce and checkout flow (PRD 4.4, C1-C7)', () => {
+    it('searches products with natural language and price filtering', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/commerce/search',
+        payload: { query: 'waterproof running jacket under $80', limit: 5 },
+      });
+      expect(res.statusCode).toBe(200);
+      const data = res.json();
+      expect(data.items.length).toBeGreaterThan(0);
+      expect(data.items[0].sku).toBe('SKU-JACKET-01');
+      expect(data.items[0].priceCents).toBeLessThanOrEqual(8000);
+      expect(data.items[0].whyMatched).toContain('waterproof');
+    });
+
+    it('completes the 3-call commerce flow and checks out', async () => {
+      // 1. cart_add
+      const addRes = await app.inject({
+        method: 'POST',
+        url: '/commerce/cart/add',
+        payload: { sku: 'SKU-JACKET-01', qty: 1 },
+      });
+      expect(addRes.statusCode).toBe(200);
+      const cart = addRes.json();
+      expect(cart.lines).toHaveLength(1);
+      expect(cart.lines[0].sku).toBe('SKU-JACKET-01');
+
+      // 2. checkout_start
+      const startRes = await app.inject({
+        method: 'POST',
+        url: '/commerce/checkout/start',
+        payload: { cartId: cart.id },
+      });
+      expect(startRes.statusCode).toBe(200);
+      const session = startRes.json();
+      expect(session.sessionId).toBeDefined();
+      expect(session.summary.totalCents).toBe(cart.totalCents);
+
+      // 3. checkout_confirm (Fastlane simulated payment token)
+      const confirmRes = await app.inject({
+        method: 'POST',
+        url: '/commerce/checkout/confirm',
+        payload: {
+          sessionId: session.sessionId,
+          paymentToken: 'fastlane_tok_test_12345',
+          buyerEmail: 'shopper@fastlane.test',
+          shippingAddress: {
+            recipientName: 'Alex Shopper',
+            street: '456 Telegraph Ave',
+            city: 'Oakland',
+            state: 'CA',
+            postalCode: '94609',
+            country: 'US',
+          },
+        },
+      });
+      expect(confirmRes.statusCode).toBe(200);
+      const order = confirmRes.json();
+      expect(order.status).toBe('PAID');
+      expect(order.trackingNumber).toBeDefined();
+      expect(order.ledgerEntriesCount).toBeGreaterThanOrEqual(6);
+
+      // 4. Verify order ledger integrity
+      const ledgerVerifyRes = await app.inject({
+        method: 'GET',
+        url: `/ledger/${order.orderId}/verify`,
+      });
+      expect(ledgerVerifyRes.statusCode).toBe(200);
+      expect(ledgerVerifyRes.json().valid).toBe(true);
+
+      // 5. Simulate dispute on newly placed live order (Closed Loop)
+      const disputeRes = await app.inject({
+        method: 'POST',
+        url: `/commerce/orders/${order.orderId}/dispute`,
+        payload: {
+          buyerText: 'Item was never received!',
+          shipmentScenario: 'delivered',
+        },
+      });
+      expect(disputeRes.statusCode).toBe(200);
+      const dispute = disputeRes.json();
+      expect(dispute.outcomeVerdict).toBe('CONTEST');
+      expect(dispute.rationale).toContain('delivery to the address on the order');
+    });
+  });
+
+  describe('PayPal webhook (PRD M1)', () => {
+    it('accepts a dispute event in mock mode and dedupes replays', async () => {
+      const payload = {
+        id: 'evt_test_1',
+        event_type: 'CUSTOMER.DISPUTE.CREATED',
+        resource: { dispute_id: 'PP-D-test' },
+      };
+      const first = await app.inject({ method: 'POST', url: '/webhooks/paypal', payload });
+      expect(first.statusCode).toBe(200);
+      expect(first.json().ok).toBe(true);
+
+      const replay = await app.inject({ method: 'POST', url: '/webhooks/paypal', payload });
+      expect(replay.statusCode).toBe(200);
+      expect(replay.json().deduplicated).toBe(true);
+    });
+
+    it('rejects events without an id', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/webhooks/paypal',
+        payload: { event_type: 'CUSTOMER.DISPUTE.CREATED' },
+      });
+      expect(res.statusCode).toBe(400);
+    });
   });
 });

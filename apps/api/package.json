@@ -14,6 +14,7 @@
     "@fastify/cors": "^10.0.1",
     "@loop/domain": "workspace:*",
     "@loop/ledger": "workspace:*",
+    "@loop/paypal": "workspace:*",
     "@loop/policy": "workspace:*",
     "@loop/shared": "workspace:*",
     "fastify": "^5.2.0",

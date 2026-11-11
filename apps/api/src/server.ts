@@ -8,8 +8,13 @@
  */
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import dotenv from 'dotenv';
 import { registerRoutes } from './routes.js';
 import { currentLimits } from './loop.js';
+
+// Load .env before anything reads credentials (PayPal Sandbox is compulsory).
+// API dev runs with cwd apps/api, so also check the repo root.
+dotenv.config({ path: process.env['ENV_PATH'] ?? '../../.env' });
 
 export async function buildApp(): Promise<ReturnType<typeof Fastify>> {
   const app = Fastify({
