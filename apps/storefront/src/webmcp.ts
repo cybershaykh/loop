@@ -7,6 +7,8 @@
  * Guaranteed fallback: the built-in conversational assistant runs identically in all browsers.
  */
 
+import { API_BASE } from './config.js';
+
 export interface WebMCPStatus {
   readonly supported: boolean;
   readonly active: boolean;
@@ -61,7 +63,7 @@ export function registerWebMCPTools(): WebMCPStatus {
         required: ['query'],
       },
       execute: async (input) => {
-        const res = await fetch('/api/commerce/search', {
+        const res = await fetch(`${API_BASE}/commerce/search`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
@@ -81,7 +83,7 @@ export function registerWebMCPTools(): WebMCPStatus {
       },
       execute: async (input: unknown) => {
         const sku = (input as { sku: string }).sku;
-        const res = await fetch(`/api/commerce/products/${encodeURIComponent(sku)}`);
+        const res = await fetch(`${API_BASE}/commerce/products/${encodeURIComponent(sku)}`);
         return res.json();
       },
     });
@@ -100,7 +102,7 @@ export function registerWebMCPTools(): WebMCPStatus {
         required: ['sku', 'qty'],
       },
       execute: async (input) => {
-        const res = await fetch('/api/commerce/cart/add', {
+        const res = await fetch(`${API_BASE}/commerce/cart/add`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
@@ -123,7 +125,7 @@ export function registerWebMCPTools(): WebMCPStatus {
         required: ['cartId', 'sku', 'qty'],
       },
       execute: async (input) => {
-        const res = await fetch('/api/commerce/cart/update', {
+        const res = await fetch(`${API_BASE}/commerce/cart/update`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
@@ -143,7 +145,7 @@ export function registerWebMCPTools(): WebMCPStatus {
       },
       execute: async (input: unknown) => {
         const cartId = (input as { cartId: string }).cartId;
-        const res = await fetch(`/api/commerce/cart/${encodeURIComponent(cartId)}`);
+        const res = await fetch(`${API_BASE}/commerce/cart/${encodeURIComponent(cartId)}`);
         return res.json();
       },
     });
@@ -161,7 +163,7 @@ export function registerWebMCPTools(): WebMCPStatus {
         required: ['cartId', 'option'],
       },
       execute: async (input) => {
-        const res = await fetch('/api/commerce/cart/shipping', {
+        const res = await fetch(`${API_BASE}/commerce/cart/shipping`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
@@ -180,7 +182,7 @@ export function registerWebMCPTools(): WebMCPStatus {
         required: ['cartId'],
       },
       execute: async (input) => {
-        const res = await fetch('/api/commerce/checkout/start', {
+        const res = await fetch(`${API_BASE}/commerce/checkout/start`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
@@ -200,7 +202,9 @@ export function registerWebMCPTools(): WebMCPStatus {
       },
       execute: async (input: unknown) => {
         const orderId = (input as { orderId: string }).orderId;
-        const res = await fetch(`/api/commerce/orders/${encodeURIComponent(orderId)}/status`);
+        const res = await fetch(
+          `${API_BASE}/commerce/orders/${encodeURIComponent(orderId)}/status`,
+        );
         return res.json();
       },
     });

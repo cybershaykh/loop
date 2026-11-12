@@ -1,0 +1,87 @@
+# Render Blueprint for Loop.
+#
+# Two web apps — the shopper storefront and the merchant console — plus the one
+# API they both talk to. They communicate over the public internet: each app is
+# a static site served by Render's CDN, and the browser calls the API's public
+# URL (VITE_API_URL). Deploy with Dashboard -> New -> Blueprint -> this repo.
+#
+# Names matter: the static sites bake their URLs into the bundle at build time,
+# so if Render appends a suffix because a name is taken, update VITE_API_URL,
+# VITE_CONSOLE_URL, VITE_STOREFRONT_URL and CORS_ORIGINS and redeploy. See
+# docs/deploy-render.md.
+
+services:
+  # The shared backend: catalog, cart, checkout, evidence ledger and the
+  # defense agent. One instance on purpose — its state is in memory.
+  - type: web
+    name: loop-api
+    runtime: node
+    plan: free
+    buildCommand: npm install -g pnpm@9.15.4 && pnpm install --frozen-lockfile --prod=false
+    startCommand: pnpm --filter @loop/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      # The server must accept connections on the instance interface.
+      - key: HOST
+        value: 0.0.0.0
+      # Real PayPal Sandbox: the API creates and captures orders through
+      # api-m.sandbox.paypal.com. The three keys below are requested when the
+      # Blueprint is created; regenerate them at
+      # developer.paypal.com/dashboard/applications/sandbox.
+      - key: PAYPAL_MOCK
+        value: "false"
+      - key: PAYPAL_ENV
+        value: sandbox
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false
+      # Optional: only needed for PayPal to deliver dispute webhooks.
+      - key: PAYPAL_WEBHOOK_ID
+        sync: false
+      # Let the policy gate reach the executor so the console shows the verdict
+      # being carried out. Mock mode, so no money moves.
+      - key: DEMO_AUTONOMY
+        value: on
+      # Browser origins allowed to call this API.
+      - key: CORS_ORIGINS
+        value: https://loop-storefront.onrender.com,https://loop-console.onrender.com
+
+  # The shopper surface: chat assistant, catalog, Fastlane checkout.
+  - type: web
+    name: loop-storefront
+    runtime: static
+    buildCommand: npm install -g pnpm@9.15.4 && pnpm install --frozen-lockfile --prod=false && pnpm --filter @loop/storefront build
+    staticPublishPath: apps/storefront/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      # Baked in at build time; the browser sends API calls here.
+      - key: VITE_API_URL
+        value: https://loop-api.onrender.com
+      - key: VITE_CONSOLE_URL
+        value: https://loop-console.onrender.com
+
+  # The merchant surface: dispute queue, policy decisions, ledger verification.
+  - type: web
+    name: loop-console
+    runtime: static
+    buildCommand: npm install -g pnpm@9.15.4 && pnpm install --frozen-lockfile --prod=false && pnpm --filter @loop/console build
+    staticPublishPath: apps/console/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: VITE_API_URL
+        value: https://loop-api.onrender.com
+      - key: VITE_STOREFRONT_URL
+        value: https://loop-storefront.onrender.com

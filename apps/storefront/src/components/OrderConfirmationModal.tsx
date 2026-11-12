@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import type { CheckoutConfirmOutput } from '@loop/shared';
 import { formatMoney, storefrontApi } from '../api.js';
+import { CONSOLE_URL } from '../config.js';
 
 interface OrderConfirmationModalProps {
   readonly order: CheckoutConfirmOutput;
@@ -124,7 +125,7 @@ export function OrderConfirmationModal({
               </div>
               <p style={{ margin: '0 0 8px', fontSize: '12px' }}>{disputedResult.rationale}</p>
               <a
-                href="http://localhost:5173"
+                href={CONSOLE_URL}
                 target="_blank"
                 rel="noreferrer"
                 style={{
@@ -135,7 +136,7 @@ export function OrderConfirmationModal({
                   textDecoration: 'none',
                 }}
               >
-                Inspect Case in Merchant Console (Port 5173) →
+                Inspect Case in Merchant Console →
               </a>
             </div>
           )}

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, type ReactElement } from 'react';
 import type { Cart, CheckoutConfirmOutput, CheckoutSession } from '@loop/shared';
 import { formatMoney, storefrontApi } from '../api.js';
+import { API_BASE } from '../config.js';
 
 /* ------------------------------------------------------------------ */
 /*  PayPal JS SDK typings (minimal surface used by this component)    */
@@ -42,11 +43,8 @@ export function FastlaneCheckout({
   onCancel,
 }: FastlaneCheckoutProps): ReactElement {
   const [email, setEmail] = useState('');
-  const [isMember, setIsMember] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [expectedOtp, setExpectedOtp] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [authenticated, setAuthenticated] = useState(false);
+  /** True once the shopper has confirmed the email entered above. */
+  const [identified, setIdentified] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paypalStep, setPayPalStep] = useState<PayPalStep>('idle');
@@ -62,39 +60,33 @@ export function FastlaneCheckout({
   const emailValid = EMAIL_RE.test(email.trim());
 
   function handleEmailChange(next: string) {
-    // Never auto-authenticate while typing — previous behaviour disabled the
-    // input after the first character for any non-demo address.
+    // Never identify the shopper while typing — identification happens on the
+    // explicit action below, and editing the address drops that confirmation.
     setEmail(next);
-    setOtpSent(false);
-    setExpectedOtp('');
-    setOtpCode('');
-    setAuthenticated(false);
-    setIsMember(false);
+    setIdentified(false);
     setError(null);
   }
 
-  function handleSendOtp() {
+  /**
+   * Email-only identification.
+   *
+   * This is the Fastlane hand-off as the demo presents it: the email alone
+   * yields the saved shipping address and vaulted card, with no password and no
+   * one-time code to read out of a demo inbox. The API still validates the
+   * address and stores only its SHA-256 hash (apps/api/src/commerce.ts).
+   */
+  function handleConfirmEmail() {
     if (!emailValid) {
-      setError('Enter a valid email address (e.g. you@example.com) to receive a verification code.');
+      setError('Enter a valid email address (e.g. you@example.com).');
       return;
     }
-    // No real email is sent in the demo — surface the generated code in the
-    // panel so the flow is testable end-to-end without an inbox.
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setExpectedOtp(code);
-    setOtpSent(true);
-    setOtpCode('');
-    setIsMember(true);
+    setIdentified(true);
     setError(null);
   }
 
-  function handleVerifyOtp() {
-    if (otpCode.trim() === expectedOtp && expectedOtp !== '') {
-      setAuthenticated(true);
-      setError(null);
-    } else {
-      setError(`Invalid code. The code shown for ${email} was ${expectedOtp}.`);
-    }
+  function handleChangeEmail() {
+    setIdentified(false);
+    setError(null);
   }
 
   /** Load the PayPal JS SDK script once, caching across re-renders. */
@@ -141,7 +133,7 @@ export function FastlaneCheckout({
       };
 
       // Check PayPal mode: sandbox (real REST) or mock.
-      const paypalCfg = (await fetch('/api/commerce/paypal/config').then((r) => r.json())) as {
+      const paypalCfg = (await fetch(`${API_BASE}/commerce/paypal/config`).then((r) => r.json())) as {
         clientId: string;
         mode: string;
       };
@@ -154,7 +146,7 @@ export function FastlaneCheckout({
         const paypal = await loadPayPalSDK(paypalCfg.clientId);
 
         // 2. Create order on the server (real Orders v2)
-        const created = await fetch('/api/commerce/paypal/create-order', {
+        const created = await fetch(`${API_BASE}/commerce/paypal/create-order`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ amountCents: cart.totalCents, currency: cart.currency }),
@@ -206,7 +198,7 @@ export function FastlaneCheckout({
         setPayPalStep('capturing');
         const result = await storefrontApi.confirmCheckout({
           sessionId: session.sessionId,
-          paymentToken: isMember ? 'fastlane_vaulted_card_tok_9918' : 'fastlane_single_use_tok_4412',
+          paymentToken: 'fastlane_vaulted_card_tok_9918',
           paypalOrderId: approvedOrderId,
           buyerEmail: email,
           shippingAddress: { recipientName, street, city, state: stateCode, postalCode, country: 'US' },
@@ -218,7 +210,7 @@ export function FastlaneCheckout({
         // ── Mock mode: straight to confirm (no PayPal APIs) ──
         const result = await storefrontApi.confirmCheckout({
           sessionId: session.sessionId,
-          paymentToken: isMember ? 'fastlane_vaulted_card_tok_9918' : 'fastlane_single_use_tok_4412',
+          paymentToken: 'fastlane_vaulted_card_tok_9918',
           buyerEmail: email,
           shippingAddress: { recipientName, street, city, state: stateCode, postalCode, country: 'US' },
           displaySnapshot,
@@ -260,13 +252,23 @@ export function FastlaneCheckout({
 
       {error && <div style={{ color: 'var(--bad)', fontSize: '13px', fontWeight: 600 }}>{error}</div>}
 
-      {/* Step 1: Email Identification (type freely — never disabled mid-typing) */}
-      <div className="fastlane-step-box">
-        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+      {/* Step 1: Email identification — confirmed directly, no one-time code */}
+      <form
+        className="fastlane-step-box"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleConfirmEmail();
+        }}
+      >
+        <label
+          htmlFor="fastlane-email"
+          style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}
+        >
           Email Address
         </label>
         <div style={{ display: 'flex', gap: '8px' }}>
           <input
+            id="fastlane-email"
             type="text"
             inputMode="email"
             autoComplete="email"
@@ -274,7 +276,7 @@ export function FastlaneCheckout({
             placeholder="you@example.com"
             value={email}
             onChange={(e) => handleEmailChange(e.target.value)}
-            disabled={authenticated}
+            disabled={identified}
             aria-label="Email address"
             style={{
               flex: 1,
@@ -285,75 +287,39 @@ export function FastlaneCheckout({
               color: 'var(--fg)',
             }}
           />
-          <button
-            type="button"
-            className="btn-small"
-            onClick={handleSendOtp}
-            disabled={authenticated || !emailValid}
-            title={emailValid ? 'Send a verification code to this email' : 'Enter a valid email first'}
-          >
-            {otpSent ? 'Resend code' : 'Verify email'}
-          </button>
+          {identified ? (
+            <button type="button" className="btn-small" onClick={handleChangeEmail}>
+              Change
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="btn-small"
+              disabled={!emailValid}
+              title={emailValid ? 'Continue with this email' : 'Enter a valid email first'}
+            >
+              Continue
+            </button>
+          )}
         </div>
         {email && !emailValid && (
           <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--bad)' }}>
             Enter a valid email like you@example.com
           </div>
         )}
-        {authenticated && (
+        {identified ? (
           <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--accent)' }}>
-            ✓ Email verified ({email})
+            ✓ Email confirmed ({email})
+          </div>
+        ) : (
+          <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--muted)' }}>
+            No password or account needed — the receipt and delivery updates go here.
           </div>
         )}
-      </div>
+      </form>
 
-      {/* Step 2: One-Time Passcode (code generated per send; shown as demo inbox) */}
-      {otpSent && !authenticated && (
-        <div className="fastlane-step-box" style={{ borderColor: 'var(--accent)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600 }}>
-              Enter the 6-digit code sent to {email}
-            </label>
-            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>Demo inbox (no real email sent)</span>
-          </div>
-          <div style={{ marginBottom: '8px', fontSize: '13px' }}>
-            Verification code: <strong>{expectedOtp}</strong>
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleVerifyOtp();
-            }}
-            style={{ display: 'flex', gap: '8px' }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="123456"
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              aria-label="Verification code"
-              style={{
-                width: '120px',
-                padding: '8px 10px',
-                borderRadius: '6px',
-                border: '1px solid var(--line)',
-                textAlign: 'center',
-                letterSpacing: '0.2em',
-                fontWeight: 700,
-                fontSize: '15px',
-              }}
-            />
-            <button type="submit" className="btn-small">
-              Verify code
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Step 3: Verified Shipping & Payment Details */}
-      {authenticated && (
+      {/* Step 2: Identified shipping & payment details */}
+      {identified && (
         <>
           <div className="fastlane-step-box">
             <div className="identity-row" style={{ marginBottom: '8px' }}>

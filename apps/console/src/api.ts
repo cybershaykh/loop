@@ -13,6 +13,7 @@ import type {
   TamperResult,
   Verification,
 } from './types.js';
+import { API_BASE } from './config.js';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // The content-type is set only when there is a body for it to describe.
@@ -24,7 +25,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   };
   if (init?.body !== undefined) headers['content-type'] = 'application/json';
 
-  const response = await fetch(`/api${path}`, { ...init, headers });
+  // Paths are relative to the API origin: '/api' in development (the Vite
+  // dev server proxies it), the deployed API's URL in production.
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
 
   if (!response.ok) {
     const body = await response.text();

@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { api, errorMessage, money } from './api.js';
+import { STOREFRONT_URL } from './config.js';
 import { LedgerPanel } from './components/LedgerPanel.js';
 import { ScenarioDetailPanel } from './components/ScenarioDetailPanel.js';
 import { ScenarioQueue } from './components/ScenarioQueue.js';
@@ -89,7 +90,7 @@ export function App(): ReactElement {
 
         <div className="top-actions">
           <a
-            href="http://localhost:5174"
+            href={STOREFRONT_URL}
             target="_blank"
             rel="noreferrer"
             className="nav-link"

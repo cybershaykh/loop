@@ -8,6 +8,7 @@ import type {
   SearchProductsInput,
   ShippingOption,
 } from '@loop/shared';
+import { API_BASE } from './config.js';
 
 export interface CatalogProduct {
   readonly sku: string;
@@ -28,7 +29,7 @@ export function formatMoney(cents: number, currency = 'USD'): string {
 
 export const storefrontApi = {
   async listProducts(): Promise<{ products: CatalogProduct[]; categories: string[]; count: number }> {
-    const res = await fetch('/api/commerce/products');
+    const res = await fetch(`${API_BASE}/commerce/products`);
     if (!res.ok) throw new Error('Failed to fetch catalog');
     const data = (await res.json()) as {
       products: CatalogProduct[];
@@ -39,7 +40,7 @@ export const storefrontApi = {
   },
 
   async searchProducts(input: SearchProductsInput): Promise<ProductSummary[]> {
-    const res = await fetch('/api/commerce/search', {
+    const res = await fetch(`${API_BASE}/commerce/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -50,13 +51,13 @@ export const storefrontApi = {
   },
 
   async getCart(cartId: string): Promise<Cart> {
-    const res = await fetch(`/api/commerce/cart/${encodeURIComponent(cartId)}`);
+    const res = await fetch(`${API_BASE}/commerce/cart/${encodeURIComponent(cartId)}`);
     if (!res.ok) throw new Error('Failed to get cart');
     return res.json();
   },
 
   async addToCart(input: { cartId?: string; sku: string; qty: number }): Promise<Cart> {
-    const res = await fetch('/api/commerce/cart/add', {
+    const res = await fetch(`${API_BASE}/commerce/cart/add`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -66,7 +67,7 @@ export const storefrontApi = {
   },
 
   async updateCart(input: { cartId: string; sku: string; qty: number }): Promise<Cart> {
-    const res = await fetch('/api/commerce/cart/update', {
+    const res = await fetch(`${API_BASE}/commerce/cart/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -76,7 +77,7 @@ export const storefrontApi = {
   },
 
   async setShipping(input: { cartId: string; option: ShippingOption }): Promise<Cart> {
-    const res = await fetch('/api/commerce/cart/shipping', {
+    const res = await fetch(`${API_BASE}/commerce/cart/shipping`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -86,7 +87,7 @@ export const storefrontApi = {
   },
 
   async startCheckout(cartId: string): Promise<CheckoutSession> {
-    const res = await fetch('/api/commerce/checkout/start', {
+    const res = await fetch(`${API_BASE}/commerce/checkout/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cartId }),
@@ -96,7 +97,7 @@ export const storefrontApi = {
   },
 
   async confirmCheckout(input: CheckoutConfirmInput & { paypalOrderId?: string }): Promise<CheckoutConfirmOutput> {
-    const res = await fetch('/api/commerce/checkout/confirm', {
+    const res = await fetch(`${API_BASE}/commerce/checkout/confirm`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -109,23 +110,28 @@ export const storefrontApi = {
   },
 
   async getOrderStatus(orderId: string): Promise<OrderStatusOutput> {
-    const res = await fetch(`/api/commerce/orders/${encodeURIComponent(orderId)}/status`);
+    const res = await fetch(
+      `${API_BASE}/commerce/orders/${encodeURIComponent(orderId)}/status`,
+    );
     if (!res.ok) throw new Error('Failed to get order status');
     return res.json();
   },
 
   async disputeOrder(orderId: string, opts?: { buyerText?: string; shipmentScenario?: string }) {
-    const res = await fetch(`/api/commerce/orders/${encodeURIComponent(orderId)}/dispute`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(opts ?? {}),
-    });
+    const res = await fetch(
+      `${API_BASE}/commerce/orders/${encodeURIComponent(orderId)}/dispute`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts ?? {}),
+      },
+    );
     if (!res.ok) throw new Error('Failed to dispute order');
     return res.json();
   },
 
   async verifyLedger(orderId: string) {
-    const res = await fetch(`/api/ledger/${encodeURIComponent(orderId)}/verify`);
+    const res = await fetch(`${API_BASE}/ledger/${encodeURIComponent(orderId)}/verify`);
     if (!res.ok) throw new Error('Failed to verify ledger');
     return res.json();
   },

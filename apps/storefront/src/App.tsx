@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { Cart, CheckoutConfirmOutput } from '@loop/shared';
 import { storefrontApi, type CatalogProduct } from './api.js';
+import { CONSOLE_URL } from './config.js';
 import { CartDrawer } from './components/CartDrawer.js';
 import { ChatAssistant } from './components/ChatAssistant.js';
 import { OrderConfirmationModal } from './components/OrderConfirmationModal.js';
@@ -107,7 +108,7 @@ export function App(): ReactElement {
           </div>
 
           <a
-            href="http://localhost:5173"
+            href={CONSOLE_URL}
             target="_blank"
             rel="noreferrer"
             className="nav-link-btn"

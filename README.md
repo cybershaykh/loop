@@ -92,7 +92,7 @@ Current AI commerce tools are split: frontends offer AI shopping assistants, whi
 
 | PayPal Capability | Repo Location | Implementation & Role |
 | :--- | :--- | :--- |
-| **PayPal Fastlane** | `apps/storefront/src/components/FastlaneCheckout.tsx` | Passwordless accelerated identification (email + OTP, no passwords or account creation). |
+| **PayPal Fastlane** | `apps/storefront/src/components/FastlaneCheckout.tsx` | Passwordless accelerated identification (email only, no passwords or account creation). |
 | **Orders v2 API** | `packages/paypal/src/client.ts` | Server-side order creation (`intent: CAPTURE`) and post-approval capture. |
 | **PayPal JS SDK v6** | `apps/storefront/src/components/FastlaneCheckout.tsx` | Dynamic client-side SDK bootstrap and Sandbox buyer approval flow. |
 | **Disputes API (`provide-evidence`)** | `packages/paypal/src/client.ts` | Autonomously compiles and submits evidence packets (delivery proof, ledger root hash, consent). |
@@ -161,7 +161,7 @@ pnpm dev
 
 ### Scenario A: The False Claim — Contested & Won
 1. In the Storefront, ask: *"Is the Arc Floor Lamp in stock? Add it to my cart"*.
-2. Proceed to Fastlane checkout, verify email with OTP `123456`, approve via PayPal Sandbox, and click **Pay with Fastlane**.
+2. Proceed to Fastlane checkout, confirm your email (no password, no code), approve via PayPal Sandbox, and click **Pay with Fastlane**.
 3. The order is captured, carrier tracking is assigned, and the delivery event is verified to the customer's address.
 4. Later, the buyer disputes: *"It never showed up. I want my money back."*
 5. **Loop's Action:** The Defense Agent verifies the ledger chain, checks carrier GPS delivery proof, and **CONTESTS** the dispute, automatically compiling and submitting the Evidence Packet to PayPal.
@@ -234,6 +234,42 @@ Financial Impact:
 
 ---
 
+## ☁️ Deploying on Render
+
+Loop deploys as three Render resources: the two web apps and the API they share.
+
+| Service | Type | URL |
+| :--- | :--- | :--- |
+| `loop-api` | Web Service (Node) | `https://loop-api.onrender.com` |
+| `loop-storefront` | Static Site | `https://loop-storefront.onrender.com` |
+| `loop-console` | Static Site | `https://loop-console.onrender.com` |
+
+```bash
+# 1. Push this repo, then: Render Dashboard → New + → Blueprint → pick the repo
+# 2. Render reads render.yaml and builds all three services
+```
+
+One caveat: the URLs below are baked into the bundle at build time. If Render
+appends a suffix because a name is taken, update the URL variables listed in
+the deployment guide and redeploy.
+
+The two apps are static sites on Render's CDN, so the browser calls the API's
+public URL directly (`VITE_API_URL`, baked in at build time) and the API allows
+those origins (`CORS_ORIGINS`). The storefront and console link to each other
+via `VITE_CONSOLE_URL` / `VITE_STOREFRONT_URL`. Nothing is shared at runtime
+except the API: one API instance, one ledger, one set of decisions.
+
+Full guide — manual setup, environment variables, PayPal Sandbox mode, a
+verification checklist and troubleshooting: **[docs/deploy-render.md](docs/deploy-render.md)**.
+
+The blueprint runs against the **real PayPal Sandbox** (`PAYPAL_MOCK=false`) and
+asks for your sandbox client ID and secret when you create it. No keys handy?
+Set `PAYPAL_MOCK=true` for the credential-free simulated checkout. The API keeps
+its state in memory, and the free plan sleeps when idle — warm it before
+recording a demo.
+
+---
+
 ## 🛠️ Monorepo Workspaces
 
 ```
@@ -249,7 +285,8 @@ loop/
 │   ├── policy/       # Pure deterministic policy gate (100% branch coverage)
 │   └── shared/       # Zod schemas, tools, decision contracts, scenario definitions
 ├── fixtures/         # 12 labeled benchmark dispute cases
-└── scripts/          # E2E demo runner (pnpm demo) and eval harness (pnpm eval)
+├── scripts/          # E2E demo runner (pnpm demo) and eval harness (pnpm eval)
+└── render.yaml       # Render Blueprint wiring the two apps + API
 ```
 
 ---
