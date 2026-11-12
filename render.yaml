@@ -45,9 +45,10 @@ services:
       # being carried out. Mock mode, so no money moves.
       - key: DEMO_AUTONOMY
         value: on
-      # Browser origins allowed to call this API.
+      # Browser origins allowed to call this API. These are the URLs Render
+      # assigned to this workspace's two apps (the plain names were taken).
       - key: CORS_ORIGINS
-        value: https://loop-storefront.onrender.com,https://loop-console.onrender.com
+        value: https://loop-storefront-h9jb.onrender.com,https://loop-console-wuar.onrender.com
 
   # The shopper surface: chat assistant, catalog, Fastlane checkout.
   - type: web
@@ -64,9 +65,9 @@ services:
         value: 22.22.0
       # Baked in at build time; the browser sends API calls here.
       - key: VITE_API_URL
-        value: https://loop-api.onrender.com
+        value: https://loop-api-ro5d.onrender.com
       - key: VITE_CONSOLE_URL
-        value: https://loop-console.onrender.com
+        value: https://loop-console-wuar.onrender.com
 
   # The merchant surface: dispute queue, policy decisions, ledger verification.
   - type: web
@@ -82,6 +83,6 @@ services:
       - key: NODE_VERSION
         value: 22.22.0
       - key: VITE_API_URL
-        value: https://loop-api.onrender.com
+        value: https://loop-api-ro5d.onrender.com
       - key: VITE_STOREFRONT_URL
-        value: https://loop-storefront.onrender.com
+        value: https://loop-storefront-h9jb.onrender.com

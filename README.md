@@ -240,9 +240,13 @@ Loop deploys as three Render resources: the two web apps and the API they share.
 
 | Service | Type | URL |
 | :--- | :--- | :--- |
-| `loop-api` | Web Service (Node) | `https://loop-api.onrender.com` |
-| `loop-storefront` | Static Site | `https://loop-storefront.onrender.com` |
-| `loop-console` | Static Site | `https://loop-console.onrender.com` |
+| `loop-api` | Web Service (Node) | `https://loop-api-ro5d.onrender.com` |
+| `loop-storefront` | Static Site | `https://loop-storefront-h9jb.onrender.com` |
+| `loop-console` | Static Site | `https://loop-console-wuar.onrender.com` |
+
+Subdomains on `onrender.com` are globally unique, so the plain names are often
+taken. If Render suffixed yours, use the URLs shown in the dashboard and keep
+the env vars below in sync with them.
 
 ```bash
 # 1. Push this repo, then: Render Dashboard → New + → Blueprint → pick the repo

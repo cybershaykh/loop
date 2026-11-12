@@ -3,11 +3,16 @@
 Loop deploys as **three Render resources**: the two web apps (storefront and
 merchant console) and the one API they both talk to.
 
-| Render service | Type | What it runs | Built from | Public URL |
+| Render service | Type | What it runs | Built from | URL |
 | :--- | :--- | :--- | :--- | :--- |
-| `loop-api` | Web Service (Node) | Fastify API, evidence ledger, defense agent | `apps/api` | `https://loop-api.onrender.com` |
-| `loop-storefront` | Static Site | Shopper chat, catalog, Fastlane checkout | `apps/storefront` | `https://loop-storefront.onrender.com` |
-| `loop-console` | Static Site | Dispute queue, policy decisions, ledger | `apps/console` | `https://loop-console.onrender.com` |
+| `loop-api` | Web Service (Node) | Fastify API, evidence ledger, defense agent | `apps/api` | `<api>.onrender.com` |
+| `loop-storefront` | Static Site | Shopper chat, catalog, Fastlane checkout | `apps/storefront` | `<storefront>.onrender.com` |
+| `loop-console` | Static Site | Dispute queue, policy decisions, ledger | `apps/console` | `<console>.onrender.com` |
+
+> **Subdomains are globally unique.** If a name is already taken, Render appends a
+> suffix (e.g. `loop-storefront-h9jb`). Always copy the URLs from your dashboard and
+> use those exact origins in the env vars below — the placeholder names here will not
+> belong to you.
 
 Why three and not two: the storefront and the console are browser apps — Render
 serves them from its CDN and there is no server there to run Fastify. The API is
@@ -133,7 +138,7 @@ Then in the browser:
 
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
-| Empty catalog, "Failed to fetch" | Wrong `VITE_API_URL`, or the API is asleep | Check the API URL; free services sleep after 15 minutes idle and take ~30 s to wake. |
+| Empty catalog, "Failed to fetch" | Wrong `VITE_API_URL`, `CORS_ORIGINS` missing that exact origin, or the API is asleep | `curl -i -H 'Origin: <storefront URL>' https://<api>/commerce/products` — a correct setup echoes `access-control-allow-origin` back. Fix the origin, redeploy the API; free services sleep after 15 minutes idle. |
 | Browser console shows a CORS error | `CORS_ORIGINS` does not match the page's exact origin | Origins are scheme + host, no trailing slash. Update and redeploy the API. |
 | Storefront/console cross-link goes to `localhost` | The `VITE_CONSOLE_URL` / `VITE_STOREFRONT_URL` were unset at build time | Set them and redeploy that static site. |
 | 502 on checkout | `PAYPAL_MOCK=false` with missing/invalid credentials | Add the sandbox keys, or set `PAYPAL_MOCK=true`. |
